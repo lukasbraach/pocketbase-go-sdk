@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "migrations",
+    srcs = [
+        "1668292995_collections_snapshot.go",
+        "1668292996-admins.go",
+        "1668292997-users.go",
+        "1668292998-posts.go",
+        "config.go",
+    ],
+    importpath = "github.com/convexgg/glutamate/pkg/pocketbase-go-sdk/migrations",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@com_github_pocketbase_pocketbase//core",
+        "@com_github_pocketbase_pocketbase//migrations",
+    ],
+)

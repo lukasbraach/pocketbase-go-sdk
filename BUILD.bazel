@@ -1,0 +1,45 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "pocketbase-go-sdk",
+    srcs = [
+        "authorize.go",
+        "backup.go",
+        "client.go",
+        "collection.go",
+        "files.go",
+        "params.go",
+        "record.go",
+        "reponse.go",
+        "subscribe.go",
+        "token_authorize.go",
+    ],
+    importpath = "github.com/convexgg/glutamate/pkg/pocketbase-go-sdk",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@com_github_cenkalti_backoff_v4//:backoff",
+        "@com_github_donovanhide_eventsource//:eventsource",
+        "@com_github_duke_git_lancet_v2//convertor",
+        "@com_github_go_resty_resty_v2//:resty",
+        "@com_github_pocketbase_pocketbase//core",
+        "@com_github_sierrasoftworks_multicast_v2//:multicast",
+        "@org_golang_x_sync//singleflight",
+    ],
+)
+
+go_test(
+    name = "pocketbase-go-sdk_test",
+    srcs = [
+        "backup_test.go",
+        "client_test.go",
+        "collection_test.go",
+        "record_test.go",
+        "subscribe_test.go",
+    ],
+    embed = [":pocketbase-go-sdk"],
+    deps = [
+        "@com_github_pluja_pocketbase//migrations",
+        "@com_github_stretchr_testify//assert:go_default_library",
+        "@com_github_stretchr_testify//require:go_default_library",
+    ],
+)
