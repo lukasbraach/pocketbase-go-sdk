@@ -2,6 +2,7 @@ package pocketbase
 
 import (
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/go-resty/resty/v2"
@@ -35,6 +36,7 @@ func (a authorizeNoOp) Token() string {
 type authorizeEmailPassword struct {
 	email       string
 	password    string
+	mu          sync.Mutex // guards token and tokenValid
 	token       string
 	tokenValid  time.Time
 	client      *resty.Client
@@ -52,13 +54,22 @@ func newAuthorizeEmailPassword(c *resty.Client, url string, email string, passwo
 	}
 }
 
+// invalidate forgets the token, so the next authorize logs in again. The
+// client assumes a token lasts an hour; PocketBase may reject it sooner, for
+// one after its token secret or the superuser's password changed.
+func (a *authorizeEmailPassword) invalidate() {
+	a.mu.Lock()
+	a.tokenValid = time.Time{}
+	a.mu.Unlock()
+}
+
 func (a *authorizeEmailPassword) authorize() error {
 	type authResponse struct {
 		Token string `json:"token"`
 	}
 
 	_, err, _ := a.tokenSingle.Do("auth", func() (interface{}, error) {
-		if time.Now().Before(a.tokenValid) {
+		if a.IsValid() {
 			return nil, nil
 		}
 
@@ -85,9 +96,11 @@ func (a *authorizeEmailPassword) authorize() error {
 		}
 
 		auth := *resp.Result().(*authResponse)
-		a.token = auth.Token
 		a.client.SetHeader("Authorization", auth.Token)
+		a.mu.Lock()
+		a.token = auth.Token
 		a.tokenValid = time.Now().Add(60 * time.Minute)
+		a.mu.Unlock()
 
 		return nil, nil
 	})
@@ -95,9 +108,13 @@ func (a *authorizeEmailPassword) authorize() error {
 }
 
 func (a *authorizeEmailPassword) IsValid() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	return time.Now().Before(a.tokenValid)
 }
 
 func (a *authorizeEmailPassword) Token() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	return a.token
 }

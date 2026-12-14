@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -55,8 +57,50 @@ func NewClient(url string, opts ...ClientOption) *Client {
 	for _, opt := range opts {
 		opt(c)
 	}
+	client.AddRetryCondition(c.reauthorized)
 
 	return c
+}
+
+// reauthorized is a retry condition: when PocketBase answers 401 to a request
+// that carried a token, it logs in again and has the request sent once more
+// with the new token. Without it every call would fail until the hour the
+// client gives a token is over.
+func (c *Client) reauthorized(resp *resty.Response, _ error) bool {
+	if resp == nil || resp.StatusCode() != http.StatusUnauthorized {
+		return false
+	}
+	stale := resp.Request.Header.Get("Authorization")
+	inv, ok := c.authorizer.(interface{ invalidate() })
+	if !ok || stale == "" {
+		return false
+	}
+	// Another request may have logged in already; only a token that is
+	// still the rejected one is thrown away.
+	if c.authorizer.Token() == stale {
+		inv.invalidate()
+	}
+	if err := c.Authorize(); err != nil {
+		return false
+	}
+	fresh := c.authorizer.Token()
+	if fresh == stale {
+		return false
+	}
+	resp.Request.SetHeader("Authorization", fresh)
+	return true
+}
+
+// WithResponseHeaderTimeout bounds how long a request waits to connect and
+// then for the response's headers. Unlike WithTimeout it leaves a realtime
+// stream, whose body never ends, alone.
+func WithResponseHeaderTimeout(timeout time.Duration) ClientOption {
+	return func(c *Client) {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.DialContext = (&net.Dialer{Timeout: timeout, KeepAlive: 30 * time.Second}).DialContext
+		transport.ResponseHeaderTimeout = timeout
+		c.client.SetTransport(transport)
+	}
 }
 
 func WithRestDebug() ClientOption {
